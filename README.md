@@ -11,7 +11,7 @@ cargo run --release -- path/to/crate
 
 1. It refuses to start on a dirty git tree, then works on a new branch, `upgrade-agent/<unix-ts>`. Your branch is never touched.
 2. Each round sends one failure to Nexus: the first compiler error with 25 lines around it, or, once the check is clean, the first failing test with its output, its source and `src/`.
-3. The reply is a list of exact find and replace edits. An edit is applied only if `find` matches once, in a tracked `.rs` file inside the crate. `Cargo.toml` is closed, so undoing the bump is not a way out.
+3. The reply is a list of exact find and replace edits. An edit is applied only if `find` matches once, in a tracked `.rs` file inside the crate. `Cargo.toml` is closed, so undoing the bump is not a way out. Neither is losing a test: an edit that removes one, or adds `#[ignore]` or `#[should_panic]`, is refused.
 4. Every round with an applied edit is a commit. If it made things worse it is rolled back, and the model is told what it broke.
 5. `upgrade-report.md` on the branch lists every round: the error, the model Nexus picked, time, tokens and result.
 

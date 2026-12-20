@@ -65,8 +65,28 @@ fn apply_one(root: &Path, edit: &Edit) -> Result<()> {
     let matches = text.matches(&edit.find).count();
     ensure!(matches == 1, "`find` must match exactly once, it matched {matches} times");
     ensure!(edit.find != edit.replace, "the edit changes nothing");
-    fs::write(&path, text.replacen(&edit.find, &edit.replace, 1))?;
+    let edited = text.replacen(&edit.find, &edit.replace, 1);
+    // The other easy "fix" is to lose the test that fails.
+    let ((tests, silenced), (tests_after, silenced_after)) = (count_tests(&text), count_tests(&edited));
+    ensure!(tests_after >= tests, "the edit removes a test");
+    ensure!(silenced_after <= silenced, "the edit adds #[ignore] or #[should_panic] to a test");
+    fs::write(&path, edited)?;
     Ok(())
+}
+
+/// Counts the tests in a file, and the attributes that let a broken one pass.
+fn count_tests(text: &str) -> (usize, usize) {
+    let code = text.lines().filter(|line| !line.trim_start().starts_with("//"));
+    let (mut tests, mut silenced) = (0, 0);
+    for attribute in code.flat_map(|line| line.split("#[").skip(1)) {
+        let path = attribute.split(|c: char| !c.is_alphanumeric() && !"_:".contains(c)).next();
+        match path.and_then(|path| path.rsplit("::").next()) {
+            Some("test") => tests += 1,
+            Some("ignore" | "should_panic") => silenced += 1,
+            _ => {}
+        }
+    }
+    (tests, silenced)
 }
 
 #[cfg(test)]
@@ -122,5 +142,27 @@ mod tests {
         }
         assert_eq!(fs::read_to_string(outside).unwrap(), "fn a() {}\n");
         assert_eq!(fs::read_to_string(root.join("src/lib.rs")).unwrap(), "fn a() {}\nfn b() {}\n");
+    }
+
+    #[test]
+    fn a_failing_test_can_be_ported_but_not_lost() {
+        let (_dir, root) = crate_dir();
+        let sync = "#[test]\nfn one() {\n    assert_eq!(old(), 1);\n}\n";
+        let source = format!("{sync}\n#[tokio::test]\nasync fn two() {{}}\n");
+        fs::write(root.join("src/lib.rs"), &source).unwrap();
+        for (find, replace, reason) in [
+            (sync, "", "removes a test"),
+            ("#[tokio::test]\nasync fn two() {}", "", "removes a test"),
+            ("#[test]", "// #[test]", "removes a test"),
+            ("#[test]", "#[test]\n#[ignore = \"toml 1\"]", "adds #[ignore]"),
+            ("#[test]", "#[test] #[should_panic]", "adds #[ignore] or #[should_panic]"),
+        ] {
+            let applied = apply(&root, &reply("src/lib.rs", find, replace));
+            assert_eq!(applied.count, 0, "{find:?} -> {replace:?}");
+            assert!(applied.refused[0].contains(reason), "{:?}", applied.refused);
+            assert_eq!(fs::read_to_string(root.join("src/lib.rs")).unwrap(), source);
+        }
+        let applied = apply(&root, &reply("src/lib.rs", "old()", "new()"));
+        assert_eq!((applied.count, applied.refused.len()), (1, 0), "a test may move to the new API");
     }
 }
