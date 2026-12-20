@@ -1,0 +1,16 @@
+[package]
+name = "upgrade-agent"
+version = "0.1.0"
+edition = "2024"
+description = "Fixes a Rust crate after a breaking dependency upgrade, one Fireworks Nexus call at a time"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+reqwest = { version = "0.13", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
