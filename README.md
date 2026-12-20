@@ -21,7 +21,7 @@ Worse means more compiler errors, or more failing tests. There is one exception:
 
 ## Demo
 
-`demo/` is a small config crate that was written for `toml` 0.5 and bumped to `toml` 1. Two errors stop the library from compiling, a third one hides in the integration test, and after that three tests fail, because `str::parse::<toml::Value>()` now parses a single value instead of a document.
+`demo/` is a small config crate that was written for `toml` 0.5 and bumped to `toml` 1. Two errors stop the library from compiling, a third one hides in the integration test, and after that two tests fail, because `str::parse::<toml::Value>()` now parses a single value instead of a document.
 
 ```
 cp -R demo demo-run
