@@ -1,0 +1,11 @@
+name	repository	merge_commit	change
+chumsky	https://github.com/zesterer/chumsky	e4373d00fcb65c6ae76faefd4d4414fd04de1c5b	chore: Update to Winnow 0.7
+rouille	https://github.com/tomaka/rouille	fa6ef639a59922dbb4c7c819eac8860430d25d11	Update base64 from 0.13 to 0.21
+lru-rs	https://github.com/jeromefroe/lru-rs	1ba5130174d5e183bf9a7fb1e6598b43e6027947	Update hashbrown to 0.15
+kdl-rs	https://github.com/kdl-org/kdl-rs	dd44f5be42dcafde3cf65a5606a096bb85b72459	Update to winnow 0.7
+imara-diff	https://github.com/pascalkuthe/imara-diff	20a3e3ad7f061c607289ec88b79819d399bed00e	Update Interner from hashbrown 0.14 to 0.15
+huginn-net	https://github.com/biandratti/huginn-net	3cec9fc6087a77335835943ed71e169a05aa65c7	Bump nom from 7.1.3 to 8.0.0
+faketty	https://github.com/dtolnay/faketty	29af4768f93ff738d0bb6c308b6533ad35248d37	Update to nix 0.29
+icalendar	https://github.com/hoodie/icalendar	631a09e677659976a851b37159f022b7c8d47ea4	update to nom 8
+ghr	https://github.com/siketyan/ghr	8df21626680e67a43442324b2da6504eb967cefa	build(deps): bump git2 from 0.20.4 to 0.21.0
+atom	https://github.com/rust-syndication/atom	25097a7f54176769fe74a54fde7544c69353db64	Update quick-xml to 0.37
