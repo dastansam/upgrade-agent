@@ -67,7 +67,12 @@ fn numbered(root: &Path, file: &str, line: usize) -> String {
 /// The source of a test, from its `fn` line to the brace that closes it.
 fn test_source(root: &Path, name: &str) -> Option<String> {
     let needle = format!("fn {}(", name.rsplit("::").next()?);
-    rust_files(root).into_iter().find_map(|file| {
+    // Only the end of the name is searched for, which is not unique, so the
+    // files its module path points at come first.
+    let files = rust_files(root);
+    let mut search = likely_files(&files, name);
+    search.extend(files);
+    search.into_iter().find_map(|file| {
         let text = fs::read_to_string(root.join(&file)).ok()?;
         let lines: Vec<&str> = text.lines().collect();
         let start = lines.iter().position(|line| line.contains(&needle))?;
@@ -76,6 +81,25 @@ fn test_source(root: &Path, name: &str) -> Option<String> {
         let end = lines[start..].iter().position(|line| *line == close).unwrap_or(0);
         Some(format!("{}:\n{}", file.display(), lines[start..=start + end].join("\n")))
     })
+}
+
+/// The files a test is most likely in, most likely first. `a::b::tests::name`
+/// lives in `src/a/b.rs` or `src/a/b/mod.rs`, or in `src/a.rs` when `b` is
+/// inline. `tests::name` is in the crate root, a bare name mostly in `tests/`.
+fn likely_files(files: &[PathBuf], name: &str) -> Vec<PathBuf> {
+    let modules: Vec<&str> = name.split("::").collect();
+    let modules = &modules[..modules.len().saturating_sub(1)];
+    let mut candidates = Vec::new();
+    for len in (1..=modules.len()).rev() {
+        let path = modules[..len].join("/");
+        candidates.push(PathBuf::from(format!("src/{path}.rs")));
+        candidates.push(PathBuf::from(format!("src/{path}/mod.rs")));
+    }
+    if modules.is_empty() {
+        candidates.extend(files.iter().filter(|file| file.starts_with("tests")).cloned());
+    }
+    candidates.extend(["src/lib.rs", "src/main.rs"].map(PathBuf::from));
+    candidates.into_iter().filter(|file| files.contains(file)).collect()
 }
 
 /// A test only names itself, not the code it runs, so the model gets `src/`.
@@ -111,4 +135,35 @@ fn rust_files(root: &Path) -> Vec<PathBuf> {
     }
     files.sort();
     files
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_module_path_picks_the_file_not_the_sort_order() {
+        let root = tempfile::tempdir().unwrap();
+        let write = |rel: &str, text: &str| {
+            let path = root.path().join(rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        // `src/a.rs` sorts before `src/a/b.rs`, `src/error.rs` before `src/query.rs`,
+        // and both carry the same test name as the file the module path points at.
+        write("src/a.rs", "mod tests {\n    fn nested() {\n        assert!(false);\n    }\n}\n");
+        write("src/a/b.rs", "mod tests {\n    fn nested() {\n        assert!(true);\n    }\n}\n");
+        write("src/error.rs", "mod tests {\n    fn parses() {\n        assert!(false);\n    }\n}\n");
+        write("src/query.rs", "mod tests {\n    fn parses() {\n        assert!(true);\n    }\n}\n");
+        write("src/lib.rs", "mod tests {\n    fn parses() {\n        assert!(true);\n    }\n}\n");
+
+        let test = test_source(root.path(), "query::tests::parses").unwrap();
+        assert!(test.starts_with("src/query.rs"), "got {test}");
+        let test = test_source(root.path(), "error::tests::parses").unwrap();
+        assert!(test.starts_with("src/error.rs"), "got {test}");
+        let test = test_source(root.path(), "tests::parses").unwrap();
+        assert!(test.starts_with("src/lib.rs"), "got {test}");
+        let test = test_source(root.path(), "a::b::tests::nested").unwrap();
+        assert!(test.starts_with("src/a/b.rs"), "got {test}");
+    }
 }
