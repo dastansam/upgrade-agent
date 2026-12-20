@@ -1,4 +1,5 @@
 mod cargo;
+mod deps;
 mod edit;
 mod git;
 mod llm;
@@ -124,7 +125,7 @@ async fn fix(
         let number = rounds.len() + 1;
         println!("\nRound {number}: {}", target.title);
         if chat.is_empty() {
-            chat = prompt::open(root, &target);
+            chat = prompt::open(root, &target, &state.failures);
         }
         let reply = nexus.ask(&chat).await?;
         println!(
@@ -169,7 +170,7 @@ async fn fix(
                 match again {
                     Some(failure) => chat.push(Message::user(format!(
                         "The edits were applied, but the same error is there again. {refused}\n\n{}",
-                        prompt::describe(root, failure)
+                        prompt::describe(root, failure, &next.failures)
                     ))),
                     None => chat.clear(),
                 }

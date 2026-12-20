@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::cargo::Failure;
+use crate::deps;
 use crate::llm::Message;
 
 const CONTEXT_LINES: usize = 25;
@@ -20,14 +21,14 @@ Reply with one JSON object and nothing else:
 - Fix the code, not the test, unless the test uses an API that no longer exists. Never delete or weaken a test."#;
 
 /// Starts a conversation about one failure.
-pub fn open(root: &Path, failure: &Failure) -> Vec<Message> {
+pub fn open(root: &Path, failure: &Failure, failures: &[Failure]) -> Vec<Message> {
     let manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default();
-    let user = format!("Cargo.toml:\n{manifest}\n{}", describe(root, failure));
+    let user = format!("Cargo.toml:\n{manifest}\n{}", describe(root, failure, failures));
     vec![Message::system(SYSTEM), Message::user(user)]
 }
 
 /// The failure together with the code needed to fix it.
-pub fn describe(root: &Path, failure: &Failure) -> String {
+pub fn describe(root: &Path, failure: &Failure, failures: &[Failure]) -> String {
     match &failure.test {
         Some(name) => {
             let test = test_source(root, name).unwrap_or_else(|| "(not found)".into());
@@ -43,25 +44,62 @@ pub fn describe(root: &Path, failure: &Failure) -> String {
                 Some((file, line)) => numbered(root, file, *line),
                 None => crate_source(root),
             };
-            format!("{}\n\n{code}", failure.detail)
+            let mut text = format!("{}\n\n{code}", failure.detail);
+            if let Some((file, _)) = &failure.place {
+                let others = other_errors(failures, failure, file);
+                if !others.is_empty() {
+                    text.push_str(&format!(
+                        "\n\nOther errors in {file}:\nFix as many of them in the same reply as you are sure about.\n{}",
+                        others.join("\n")
+                    ));
+                }
+            }
+            let source = match &failure.place {
+                Some((file, _)) => fs::read_to_string(root.join(file)).unwrap_or_default(),
+                None => String::new(),
+            };
+            let hints = deps::hints(root, &failure.detail, &source);
+            if !hints.is_empty() {
+                text.push_str("\n\n");
+                text.push_str(&hints);
+            }
+            text
         }
     }
 }
 
-/// The lines around an error, with their numbers.
+/// The whole file when it fits, otherwise the lines around the error, with
+/// their numbers.
 fn numbered(root: &Path, file: &str, line: usize) -> String {
     let Ok(text) = fs::read_to_string(root.join(file)) else {
         return String::new();
     };
     let first = line.saturating_sub(CONTEXT_LINES).max(1);
+    let last = line + CONTEXT_LINES;
+    let whole = text.len() <= MAX_SOURCE_BYTES;
     let lines: Vec<String> = text
         .lines()
         .enumerate()
         .map(|(index, text)| (index + 1, text))
-        .filter(|(number, _)| (first..=line + CONTEXT_LINES).contains(number))
+        .filter(|(number, _)| whole || (first..=last).contains(number))
         .map(|(number, text)| format!("{number:>5} | {text}"))
         .collect();
     format!("{file}:\n{}", lines.join("\n"))
+}
+
+/// Other errors in the same file, so one reply can fix several at once.
+fn other_errors(failures: &[Failure], failure: &Failure, file: &str) -> Vec<String> {
+    let mut others: Vec<(usize, String)> = failures
+        .iter()
+        .filter(|other| !other.is_same(failure))
+        .filter_map(|other| match &other.place {
+            Some((place, line)) if place == file => Some((*line, other.title.clone())),
+            _ => None,
+        })
+        .collect();
+    others.sort();
+    others.dedup();
+    others.into_iter().take(30).map(|(line, title)| format!("line {line}: {title}")).collect()
 }
 
 /// The source of a test, from its `fn` line to the brace that closes it.

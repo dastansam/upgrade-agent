@@ -49,7 +49,7 @@ pub struct Failure {
     /// Where the compiler points: file and 1-based line.
     pub place: Option<(String, usize)>,
     /// The code at that place. Unlike the line number, edits above keep it.
-    code: String,
+    pub code: String,
     /// Path of the failing test, such as `query::tests::gets_a_key`.
     pub test: Option<String>,
 }
@@ -101,7 +101,7 @@ fn outcome(stage: Stage, compiled_targets: usize, failures: Vec<Failure>) -> Out
     Outcome { progress: Progress { stage, compiled_targets, remaining }, failures }
 }
 
-fn cargo(root: &Path, args: &[&str]) -> Result<Output> {
+pub(crate) fn cargo(root: &Path, args: &[&str]) -> Result<Output> {
     Command::new("cargo")
         .args(args)
         .current_dir(root)

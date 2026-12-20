@@ -133,7 +133,10 @@ fn loops_until_check_and_tests_are_green() {
     // The model hears what its own fix broke, not the error it already knew.
     assert!(last_message(&requests[2]).contains("made things worse: E0425: cannot find function `worse_a`"));
     // Going from one error to two is progress when the library compiles now.
-    assert!(last_message(&requests[3]).contains("gone_a"));
+    let check_stage = last_message(&requests[3]);
+    assert!(check_stage.contains("cannot find function `gone_a`"), "{check_stage}");
+    assert!(check_stage.contains("cannot find function `gone_b`"), "the other error: {check_stage}");
+    assert!(check_stage.contains("line "), "{check_stage}");
     let test_stage = last_message(&requests[4]);
     assert!(test_stage.contains("left: 3"), "the test output");
     assert!(test_stage.contains("assert_eq!(krate::double(2), 4)"), "the test source");
