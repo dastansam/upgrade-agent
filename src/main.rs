@@ -137,7 +137,10 @@ async fn fix(
         let text = if reply.text.is_empty() { "(empty reply)" } else { &reply.text };
         chat.push(Message::assistant(text));
 
-        let applied = edit::apply(root, &reply.text);
+        let mut applied = edit::apply(root, &reply.text);
+        if applied.count == 0 && reply.cut_off {
+            applied.refused = vec!["the reply was cut off at the token limit, think briefly and send only the JSON".into()];
+        }
         for reason in &applied.refused {
             println!("  refused: {reason}");
         }

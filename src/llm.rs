@@ -33,6 +33,8 @@ pub struct Reply {
     pub time: Duration,
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
+    /// The reply ran into the token limit, so its end is missing.
+    pub cut_off: bool,
 }
 
 #[derive(Deserialize)]
@@ -45,6 +47,7 @@ struct Completion {
 #[derive(Deserialize)]
 struct Choice {
     message: Content,
+    finish_reason: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -95,6 +98,7 @@ impl Nexus {
         let usage = completion.usage.unwrap_or_default();
         let choice = completion.choices.into_iter().next().context("the Nexus reply has no choices")?;
         Ok(Reply {
+            cut_off: choice.finish_reason.as_deref() == Some("length"),
             text: choice.message.content.unwrap_or_default(),
             model: completion.model,
             time: start.elapsed(),

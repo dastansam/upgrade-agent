@@ -11,7 +11,8 @@ use std::thread;
 
 use serde_json::{Value, json};
 
-/// Serves one scripted reply per request, as a different model each time.
+/// Serves one scripted reply per request, as a different model each time. An
+/// empty one stands for a model that spent the whole token limit on thinking.
 fn fake_nexus(replies: Vec<String>) -> (String, Arc<Mutex<Vec<Value>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -37,7 +38,10 @@ fn fake_nexus(replies: Vec<String>) -> (String, Arc<Mutex<Vec<Value>>>) {
             seen.lock().unwrap().push(serde_json::from_slice(&body).unwrap());
             let answer = json!({
                 "model": format!("model-{}", index + 1),
-                "choices": [{"message": {"role": "assistant", "content": reply}}],
+                "choices": [{
+                    "message": {"role": "assistant", "content": reply},
+                    "finish_reason": if reply.is_empty() { "length" } else { "stop" },
+                }],
                 "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110},
             })
             .to_string();
@@ -176,6 +180,19 @@ fn giving_up_names_the_best_commit_and_leaves_main_alone() {
     assert!(stdout.contains(&format!("Best state: 2 check errors after round 1, commit `{best}`")), "{stdout}");
     assert!(stdout.contains(&git(&root, &["branch", "--show-current"])));
     assert_eq!(git(&root, &["rev-parse", "main"]), main);
+}
+
+#[test]
+fn a_model_that_ran_out_of_tokens_is_told_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = broken_crate(dir.path());
+    let (url, requests) = fake_nexus(vec![String::new(), edits(&[("src/lib.rs", "missing(x)", "x * 2")])]);
+
+    run(&root, &url, &["--max-rounds", "2"]);
+
+    // "Not the JSON asked for" would send it off to think just as long again.
+    let requests = requests.lock().unwrap();
+    assert!(last_message(&requests[1]).contains("cut off at the token limit"), "{}", last_message(&requests[1]));
 }
 
 #[test]
